@@ -3,7 +3,7 @@
 > File-based multi-window agent orchestration for Claude Code.
 > Plan in one window, fan out to N parallel worker windows, reconverge in an orchestrator window — all coordinated through markdown files on disk.
 
-![version](https://img.shields.io/badge/version-0.3.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![status](https://img.shields.io/badge/status-personal--use_validated-orange) ![platform](https://img.shields.io/badge/auto--spawn-Windows_only-lightgrey)
+![version](https://img.shields.io/badge/version-0.4.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![status](https://img.shields.io/badge/status-personal--use_validated-orange) ![platform](https://img.shields.io/badge/auto--spawn-Windows_only-lightgrey)
 
 ---
 

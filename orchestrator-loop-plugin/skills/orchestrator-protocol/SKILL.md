@@ -203,6 +203,15 @@ planner_session_summary: <one-paragraph factual recap of what was decided in pla
 
 # Handoff to orchestrator
 
+## 0. Orchestrator brain (optional)
+
+Per-session model and effort for the orchestrator window itself. Both fields are optional — omit either to inherit the user's Claude Code defaults. The spawn skill reads these values verbatim into the `--model` / `--effort` CLI flags; if a field is missing or blank the flag is omitted entirely (never substitute a hardcoded value).
+
+- model: <optional — alias like `opus` / `sonnet` / `haiku`, or full ID like `claude-opus-4-7`>
+- effort: <optional — one of `low` | `medium` | `high` | `xhigh` | `max`>
+
+The orchestrator's job is reconvergence reasoning (read N reports, judge against success criteria, decide redispatches). A reasonable default is to match or exceed the strongest worker's model — running cheap workers under a stronger orchestrator is a legitimate cost/quality shape; the reverse usually isn't.
+
 ## 1. Goal
 
 What the user is trying to accomplish at the top level. Two to four sentences.
@@ -224,6 +233,10 @@ For each worker that will be spun up:
   - Boundary: <what this worker must NOT touch — files, areas, decisions>
   - Why this boundary: <one sentence — the reasoning matters because the
     orchestrator may need to renegotiate boundaries mid-flight>
+  - model: <optional — alias or full ID; omit to inherit user's Claude Code defaults>
+  - effort: <optional — low | medium | high | xhigh | max; omit to inherit>
+
+The two trailing fields are per-worker hints, read verbatim by the spawn skill into `--model` / `--effort` flags. Planning Claude should *propose* sensible values based on each worker's scope (heavy refactor / cross-file reasoning → opus + high; batch scan / mechanical transform → haiku + low; ambiguous → leave blank). The user reviews and overrides in this file before launch — the spawn skill does not second-guess.
 
 ## 4. Success criteria
 
@@ -283,43 +296,47 @@ Once `HANDOFF.md` is written and reviewed, the next step is spawning N+1 windows
 
 ### What the skill does
 
-1. Reads `<root>/HANDOFF.md` §3 to extract worker count `N` (= number of `worker-NN:` entries listed).
+1. Reads `<root>/HANDOFF.md` §0 (orchestrator brain — optional) and §3 (worker count `N` from the number of `worker-NN:` entries; plus each worker's optional `model:` / `effort:` lines).
 2. Validates safety rules S1/S2/S3 below — refuses to proceed if any fail.
 3. Per S4 below: for each worker folder, archive any stale terminal `report.md` (and `.tick_state`) from a prior run before spawning. Without this step, the fast-path noop turns into a permanent block for fresh sessions inheriting old state.
-4. Composes N+1 spawn commands.
+4. Composes N+1 spawn commands, conditionally inserting `--model <m>` and `--effort <e>` flags only where the corresponding HANDOFF.md field is present and non-blank.
 5. Prints all commands to the user as a preview (read-only step, no execution).
 6. Executes them via `Bash`. Claude Code's per-Bash permission prompt will ask the user to approve — that prompt is the user-facing safety gate.
 7. Reports which windows spawned with which `-n` titles. User can then click into the orchestrator window to confirm dispatch, and into each worker window only if they want to verify the `/loop` started.
 
 ### Spawn command templates
 
-**Orchestrator** (1 command):
+`[--flag "<v>"]` below denotes "emit only if the source HANDOFF.md field is present and non-blank". A blank or missing field means inherit Claude Code's session-level default — the skill **never** substitutes a hardcoded value.
+
+**Orchestrator** (1 command). Reads §0 (orchestrator brain):
 
 ```
-wt.exe -d "<root>" claude --agent orchestrator -n "orki-orchestrator" "The orchestration root is <root>. Read HANDOFF.md and follow your hard rules — give me an initial summary and the proposed first dispatch for each worker, then wait for my confirmation."
+wt.exe -d "<root>" claude --agent orchestrator [--model "<m>"] [--effort "<e>"] -n "orki-orchestrator" "The orchestration root is <root>. Read HANDOFF.md and follow your hard rules — give me an initial summary and the proposed first dispatch for each worker, then wait for my confirmation."
 ```
 
-**Each worker NN** (N commands, `NN` is zero-padded — `01`, `02`, ... `N`):
+**Each worker NN** (N commands, `NN` is zero-padded — `01`, `02`, ... `N`). Reads §3 per-worker `model:` / `effort:`:
 
 ```
-wt.exe -d "<root>\workers\worker-NN" claude -n "orki-worker-NN" "/loop 5m /orchestrator-loop:orch-worker-loop <root>\workers\worker-NN 5"
+wt.exe -d "<root>\workers\worker-NN" claude [--model "<m>"] [--effort "<e>"] -n "orki-worker-NN" "/loop 5m /orchestrator-loop:orch-worker-loop <root>\workers\worker-NN 5"
 ```
 
-Both templates rely on three Claude Code CLI features that are confirmed in current versions:
+Both templates rely on five Claude Code CLI features that are confirmed in current versions:
 - Positional `[prompt]` arg — the first non-flag string after `claude ...` becomes the initial user message
 - `-n, --name <name>` — sets the terminal title so AHK / Windows / human can identify the window
 - `--agent <agent>` — runs the session as that agent
+- `--model <model>` — alias (`opus` / `sonnet` / `haiku`) or full ID (e.g. `claude-opus-4-7`); Claude Code's arg parser rejects unknown values, so a plugin-side whitelist is unnecessary
+- `--effort <level>` — one of `low` | `medium` | `high` | `xhigh` | `max`; same parser-side validation
 
 ### Four safety rules (mandatory — composed-in, not runtime)
 
-**S1 — All paths in spawn commands must be double-quoted.**
-If `<root>` or worker folder paths contain `;`, `&&`, `$()`, backticks, or other shell metacharacters, double quotes keep them inert as a single argument to `wt.exe`. The skill is responsible for emitting `... -d "<path>" ...` not `... -d <path> ...`. Forgetting the quotes is the most likely path to command injection.
+**S1 — All interpolated values (paths, names, model IDs, effort levels) in spawn commands must be double-quoted.**
+If `<root>`, worker folder paths, or any other structural field interpolated from HANDOFF.md (model alias, effort level) contains `;`, `&&`, `$()`, backticks, or other shell metacharacters, double quotes keep them inert as a single argument to `wt.exe`. The skill is responsible for emitting `... -d "<path>" --model "<m>" --effort "<e>" ...` — never bare values. Forgetting the quotes is the most likely path to command injection. (Model and effort values are themselves validated downstream by Claude Code's own arg parser, so a plugin-side whitelist is not needed — S1's quoting is the load-bearing protection.)
 
 **S2 — Worker count must be `≤ 8`.**
 If HANDOFF.md §3 lists more than 8 workers, the skill refuses to spawn and surfaces to the user. The hub-and-spoke topology already breaks down at high N (orchestrator can't reasonably track > 8 in-flight workers), and the human-attention budget for monitoring N+1 windows runs out around there.
 
 **S3 — Free-form HANDOFF.md content never enters a shell command.**
-Only structural fields go into spawn args: the root path, the worker count, the worker folder paths. The goal (§1), worker scope descriptions (§3 body text), success criteria (§4), and all other free-text fields stay file-side — the orchestrator agent reads them later when it does its own initial summary. The spawn skill **must not** interpolate any of that text into `wt.exe` args. This blocks any prompt-injection-style attack where a maliciously crafted HANDOFF.md tries to escape into shell.
+Only structural fields go into spawn args: the root path, the worker count, the worker folder paths, and the enum-like `model` / `effort` values from §0 and per-worker §3 lines (these are validated downstream by Claude Code's own arg parser; the skill just passes them through verbatim, quoted per S1). The goal (§1), worker scope descriptions (§3 body text), success criteria (§4), and all other free-text fields stay file-side — the orchestrator agent reads them later when it does its own initial summary. The spawn skill **must not** interpolate any of that text into `wt.exe` args. This blocks any prompt-injection-style attack where a maliciously crafted HANDOFF.md tries to escape into shell.
 
 **S4 — Pre-spawn cleanup of stale terminal state.**
 Before spawning each worker, inspect its folder. If `report.md` exists with `status: stopped` OR `status: timeout`, the previous worker session terminated and left state that will trap the fresh session in the fast-path noop forever (see worker-loop tick step 4: fast-path checks ONLY the local report.md, doesn't distinguish "same-session trailing fire" from "cross-session inheritance"). To prevent the trap:

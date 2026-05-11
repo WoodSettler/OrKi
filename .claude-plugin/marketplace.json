@@ -12,7 +12,7 @@
       "name": "orchestrator-loop",
       "source": "./orchestrator-loop-plugin",
       "description": "File-based multi-window orchestration for Claude Code: orchestrator dispatches commands as MD files; workers poll on a self-terminating loop and reply via report MD files.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "category": "orchestration",
       "keywords": [
         "orchestration",

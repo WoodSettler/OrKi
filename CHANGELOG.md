@@ -3,6 +3,30 @@
 All notable changes to `orchestrator-loop` are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] — 2026-05-12
+
+Per-window model + effort selection. Each worker — and the orchestrator session itself — can now be assigned an explicit Claude model and reasoning effort at launch time. Heavy-reasoning workers can run on `opus`/`high` while batch-scan workers run on `haiku`/`low`, all coordinated through new fields in `HANDOFF.md`.
+
+### Added
+- **`## 0. Orchestrator brain` handoff section** — optional pre-§1 block in `HANDOFF.md` carrying `model:` and `effort:` for the orchestrator window itself. Either field may be omitted to inherit the user's Claude Code defaults; the spawn skill never substitutes a hardcoded value.
+- **`model:` and `effort:` per-worker fields in §3** — each worker block accepts the same two optional fields (alias like `opus`/`sonnet`/`haiku` or full ID like `claude-opus-4-7`; effort enum: `low | medium | high | xhigh | max`). Same omit-to-inherit semantics.
+- **Conditional flag insertion in spawn templates** — `claude` invocations emit `--model "<m>"` and `--effort "<e>"` only when the source HANDOFF.md field is present and non-blank; otherwise the flag is omitted entirely.
+
+### Changed
+- **S1 widened** from "All paths in spawn commands must be double-quoted" to **"All interpolated values (paths, names, model IDs, effort levels) in spawn commands must be double-quoted"**. Same threat model, broader scope to cover the new structural fields without adding a new safety rule. Model and effort values are themselves validated by Claude Code's own arg parser, so S1's quoting plus parser-side validation is the complete protection.
+- **S3 structural-field list updated** to include `model` / `effort` from §0 and §3.
+- Spawn template "confirmed CLI features" list grows from three (positional prompt, `-n`, `--agent`) to five (adds `--model`, `--effort`).
+
+### Decision rationale
+- **Per-worker model lives in HANDOFF.md, not a separate config file** — model choice is a strategic consequence of task decomposition (which worker does the heavy reasoning?), not a runtime knob. Co-locating with scope / boundary keeps the planner-to-orchestrator handoff as the single source of truth (per `BACKGROUND.md` §6).
+- **Who decides**: planning Claude *proposes* values based on each worker's scope signal, user *reviews and overrides* in HANDOFF.md before launch, spawn skill *executes* verbatim. Orchestrator itself observes and may flag mismatch in reconvergence summary but cannot reconfigure a running session — that's deferred to a hypothetical future "dynamic reshape" feature.
+- **No S5 whitelist for model / effort values**. Claude Code's arg parser rejects unknown effort levels and unknown model IDs at session startup, so a plugin-side enum check would be redundant and would silently rot the moment a new model alias ships.
+- **Orchestrator itself is configurable** (not just workers): reconvergence reasoning may want a stronger model than the workers — running cheap workers under an opus orchestrator is a legitimate cost/quality shape; the reverse usually isn't.
+
+### Migration from 0.3.0
+- No file-format changes for existing orchestration roots. `HANDOFF.md` files without §0 or per-worker `model:`/`effort:` lines continue to spawn cleanly — flags are simply omitted, falling back to user's Claude Code defaults.
+- To opt in selectively: add `## 0. Orchestrator brain` and / or per-worker `model:` / `effort:` lines to `HANDOFF.md` before invoking the launch prompt. Both fields are optional at every level.
+
 ## [0.3.0] — 2026-05-12
 
 Launch automation. End-to-end validated on a fan-out → reconverge run (two workers each analyzing a locally-cached Claude Code plugin, then orchestrator reconverged into a comparison doc, then dispatched stop signals — workers cleanly self-cancelled their `/loop` cron jobs). 0 failed / 0 timeout / 0 boundary violation.
