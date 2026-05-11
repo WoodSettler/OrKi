@@ -33,7 +33,7 @@ See [`orchestrator-loop-plugin/docs/BACKGROUND.md`](orchestrator-loop-plugin/doc
 ## Install
 
 ```
-/plugin marketplace add <your-github-username>/OrKi
+/plugin marketplace add WoodSettler/OrKi
 /plugin install orchestrator-loop@orki --scope user
 ```
 
