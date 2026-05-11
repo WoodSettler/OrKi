@@ -274,3 +274,77 @@ After writing the handoff:
 4. Remind the user **not** to keep planning in this current session — additional decisions made here after handoff will not reach the orchestrator unless a new handoff is produced.
 
 Skill-driven trigger: a planning-session request like "produce a HANDOFF.md for `<root>`" or "do the orch handoff" reliably loads this skill and the model executes the template fill.
+
+## Launching the run (Windows-only, currently)
+
+Once `HANDOFF.md` is written and reviewed, the next step is spawning N+1 windows: one orchestrator + N workers. Done by hand this is ~10-12 manual steps per run (find paths, open terminals, type long commands, name windows, copy-paste prompts). This section automates it.
+
+**Trigger** (in the planning session, after handoff is complete): a request like *"Launch the run for `<root>`"* or *"Spawn the orchestrator and workers for this orchestration root"* loads this section and the model executes the spawn.
+
+### What the skill does
+
+1. Reads `<root>/HANDOFF.md` §3 to extract worker count `N` (= number of `worker-NN:` entries listed).
+2. Validates safety rules S1/S2/S3 below — refuses to proceed if any fail.
+3. Per S4 below: for each worker folder, archive any stale terminal `report.md` (and `.tick_state`) from a prior run before spawning. Without this step, the fast-path noop turns into a permanent block for fresh sessions inheriting old state.
+4. Composes N+1 spawn commands.
+5. Prints all commands to the user as a preview (read-only step, no execution).
+6. Executes them via `Bash`. Claude Code's per-Bash permission prompt will ask the user to approve — that prompt is the user-facing safety gate.
+7. Reports which windows spawned with which `-n` titles. User can then click into the orchestrator window to confirm dispatch, and into each worker window only if they want to verify the `/loop` started.
+
+### Spawn command templates
+
+**Orchestrator** (1 command):
+
+```
+wt.exe -d "<root>" claude --agent orchestrator -n "orki-orchestrator" "The orchestration root is <root>. Read HANDOFF.md and follow your hard rules — give me an initial summary and the proposed first dispatch for each worker, then wait for my confirmation."
+```
+
+**Each worker NN** (N commands, `NN` is zero-padded — `01`, `02`, ... `N`):
+
+```
+wt.exe -d "<root>\workers\worker-NN" claude -n "orki-worker-NN" "/loop 5m /orchestrator-loop:orch-worker-loop <root>\workers\worker-NN 5"
+```
+
+Both templates rely on three Claude Code CLI features that are confirmed in current versions:
+- Positional `[prompt]` arg — the first non-flag string after `claude ...` becomes the initial user message
+- `-n, --name <name>` — sets the terminal title so AHK / Windows / human can identify the window
+- `--agent <agent>` — runs the session as that agent
+
+### Four safety rules (mandatory — composed-in, not runtime)
+
+**S1 — All paths in spawn commands must be double-quoted.**
+If `<root>` or worker folder paths contain `;`, `&&`, `$()`, backticks, or other shell metacharacters, double quotes keep them inert as a single argument to `wt.exe`. The skill is responsible for emitting `... -d "<path>" ...` not `... -d <path> ...`. Forgetting the quotes is the most likely path to command injection.
+
+**S2 — Worker count must be `≤ 8`.**
+If HANDOFF.md §3 lists more than 8 workers, the skill refuses to spawn and surfaces to the user. The hub-and-spoke topology already breaks down at high N (orchestrator can't reasonably track > 8 in-flight workers), and the human-attention budget for monitoring N+1 windows runs out around there.
+
+**S3 — Free-form HANDOFF.md content never enters a shell command.**
+Only structural fields go into spawn args: the root path, the worker count, the worker folder paths. The goal (§1), worker scope descriptions (§3 body text), success criteria (§4), and all other free-text fields stay file-side — the orchestrator agent reads them later when it does its own initial summary. The spawn skill **must not** interpolate any of that text into `wt.exe` args. This blocks any prompt-injection-style attack where a maliciously crafted HANDOFF.md tries to escape into shell.
+
+**S4 — Pre-spawn cleanup of stale terminal state.**
+Before spawning each worker, inspect its folder. If `report.md` exists with `status: stopped` OR `status: timeout`, the previous worker session terminated and left state that will trap the fresh session in the fast-path noop forever (see worker-loop tick step 4: fast-path checks ONLY the local report.md, doesn't distinguish "same-session trailing fire" from "cross-session inheritance"). To prevent the trap:
+
+1. Create `<root>/archive/<UTC-timestamp>-stale-from-worker-NN/` (mkdir -p; reuse the existing archive directory).
+2. Move the stale `report.md` and `.tick_state` (if present) into that archive subfolder — preserves history for audit.
+3. Verify the worker folder now contains no `report.md` and no `.tick_state` (only `command.md` if one survives from a mid-task crash, which is rare; if present, also archive it under the same subfolder).
+4. Proceed with spawn.
+
+Skip S4 only if `report.md` doesn't exist or has a non-terminal status (`acknowledged` / `in_progress` — these mean the prior session may be alive; surface to user instead of clobbering). The cleanup step itself uses standard `mkdir` and `mv` Bash commands; each shows up in Claude Code's permission prompt before executing, so the user sees the cleanup actions explicitly.
+
+---
+
+Combined with Claude Code's per-`Bash` permission prompt (the user visually sees every command before approving it), these four rules form the safety model. There is no additional dry-run / second-confirm UX inside the skill — the platform's own permission UX is the user-facing gate.
+
+### Platform support
+
+`wt.exe` (Windows Terminal) is Windows-only. The skill checks for it before spawning:
+- On Windows with Windows Terminal installed → proceed as above
+- On macOS / Linux / WSL inside a non-graphical shell / SSH-remote → **refuse to auto-spawn** and tell the user to launch windows manually. Never auto-fall-back to `osascript`, `gnome-terminal`, `tmux` etc. — different shells have different escaping rules and silently misfiring is worse than refusing.
+
+Cross-platform spawn is a future addition; until then, non-Windows users follow the manual workflow described in the README's "Quick start".
+
+### When NOT to launch automatically
+
+- HANDOFF.md §6 still has unresolved `(a)` open questions — resolve those first.
+- Worker windows for this root already exist (titles `orki-worker-NN` visible in Windows Task Manager / `tasklist`) — let them finish or `CronDelete` them first; don't double-spawn.
+- You want to test a single worker by hand — skip the auto-spawn, run one `wt.exe -d <single-worker-folder> claude ...` manually.

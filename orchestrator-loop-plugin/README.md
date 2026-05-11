@@ -36,8 +36,8 @@ The plugin keeps slash commands only for the two operations that need atomic / s
 1. **Plan** in your normal Claude Code session until the plan is finalized.
 2. **Scaffold the orchestration root** by asking the planning session: *"Scaffold an orchestrator-loop root at `<path>` with N workers"*. The protocol skill triggers and the model creates `<root>/`, `<root>/workers/worker-NN/`, `<root>/archive/`, and a placeholder `<root>/README.md`.
 3. **Produce HANDOFF.md** by asking the same planning session: *"Produce HANDOFF.md for `<root>` from this plan"*. The skill triggers, the model fills the 9-section template using the planning conversation context. Review the result before closing the planning session.
-4. **Open one window per worker.** In each, run `/loop 5m /orchestrator-loop:orch-worker-loop <worker-folder> 5` to start the polling loop. The interval, the namespace prefix, and the `--scope user` install (see below) are all required.
-5. **Open a fresh window for the orchestrator.** From your terminal (not inside Claude Code) run `claude --agent orchestrator`. Then in that new window, send a prompt that includes the orchestration root path — the agent will refuse to dispatch until you give it the path and it reads `<root>/HANDOFF.md`.
+4. **Launch the run** (Windows + Windows Terminal): in any Claude Code window, say *"Launch the run for `<root>`"*. The `orchestrator-protocol` skill reads HANDOFF.md §3 for worker count, runs S4 stale-state cleanup, and spawns N+1 Windows Terminal tabs (1 orchestrator + N workers) with `claude` already running, named via `-n`, `cwd` set, and initial prompts baked in as CLI args. You see N+1 Bash permission prompts; approve each.
+5. **Manual fallback** (non-Windows / explicit control): in each of N worker windows run `/loop 5m /orchestrator-loop:orch-worker-loop <worker-folder> 5`; in a separate terminal run `claude --agent orchestrator` and pass the orchestration root as the first prompt.
 6. The orchestrator reads HANDOFF.md, summarizes the plan, asks for confirmation, then dispatches tasks, watches reports, archives completions, and **dispatches `status: stop` to each worker as it finishes its assigned work** (workers self-cancel their `/loop` cleanly — no manual `CronDelete` needed).
 
 ## Install (local dev)
@@ -53,8 +53,9 @@ The plugin keeps slash commands only for the two operations that need atomic / s
 
 ## Status
 
-`v0.2.0` — personal-use validated end-to-end (Phase 5 fan-out → reconverge run completed correctly). Major changes from v0.1.1:
-- `/orch-init` and `/orch-handoff` collapsed into the protocol skill (skill triggers via natural-language prompts; reduces slash-command surface to the 2 operations that need atomic semantics)
+`v0.3.0` — adds **launch automation** on Windows (one natural-language prompt spawns N+1 Windows Terminal tabs with `claude` already running, cwd set, initial prompt baked in). Validated end-to-end on a real fan-out → reconverge run with clean stop-signal shutdown. Changes since 0.1.x:
+- `/orch-init` and `/orch-handoff` slash commands collapsed into the `orchestrator-protocol` skill (single source of truth)
 - `command.md` `status` field activated: `new | stop`. Workers receiving `status: stop` self-cancel their `/loop` cron job for clean shutdown
 - `/orch-dispatch` now does diff + preview + GUARDS before atomic write
+- v0.3.0: launch automation with four compile-time safety rules (S1 path quoting, S2 worker count ≤ 8, S3 HANDOFF body never enters shell, S4 pre-spawn stale-state archival)
 - protocol skill `:31` cross-worker rule now ships with reasoning, not just an ALL-CAPS edict

@@ -3,7 +3,7 @@
 > File-based multi-window agent orchestration for Claude Code.
 > Plan in one window, fan out to N parallel worker windows, reconverge in an orchestrator window — all coordinated through markdown files on disk.
 
-![version](https://img.shields.io/badge/version-0.2.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![status](https://img.shields.io/badge/status-personal--use_validated-orange)
+![version](https://img.shields.io/badge/version-0.3.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![status](https://img.shields.io/badge/status-personal--use_validated-orange) ![platform](https://img.shields.io/badge/auto--spawn-Windows_only-lightgrey)
 
 ---
 
@@ -56,31 +56,38 @@ The `orchestrator-protocol` skill triggers on both prompts. The model creates th
 
 Then close the planning session.
 
-### 2. Worker windows (one per subtask)
+### 2. Launch the run (one prompt — Windows)
 
-Open N new Claude Code windows. In each:
+In any Claude Code window (planning session or a fresh one):
 
+```
+Launch the run for <project>/orchestration/<run-name>
+```
+
+The `orchestrator-protocol` skill reads HANDOFF.md §3 to get worker count, archives any stale terminal state from prior runs ([S4](orchestrator-loop-plugin/skills/orchestrator-protocol/SKILL.md) — see "Launching the run"), and spawns N+1 Windows Terminal tabs:
+- **`orki-orchestrator`** — `claude --agent orchestrator` already running, HANDOFF.md being read
+- **`orki-worker-01` ... `orki-worker-NN`** — each running `/loop 5m /orchestrator-loop:orch-worker-loop ...` with the right `cwd`
+
+You'll see N+1 `Bash` permission prompts (one per `wt.exe` spawn) — approve each. After spawn: click into the `orki-orchestrator` window to confirm its proposed first dispatch. The orchestrator monitors reports, archives completed work, and **dispatches `status: stop` to each worker as it finishes assigned work** — workers self-cancel their `/loop` cleanly, no manual `CronDelete` needed.
+
+### Manual fallback (non-Windows / WSL / SSH)
+
+The auto-spawn skill refuses on non-Windows contexts. Launch manually:
+
+In N new Claude Code windows:
 ```
 /loop 5m /orchestrator-loop:orch-worker-loop <root>/workers/worker-NN 5
 ```
 
-The `orchestrator-loop:` namespace prefix is required. `5m` is the tick interval; the trailing `5` is the empty-tick budget before timeout.
-
-### 3. Orchestrator window
-
-From a terminal (not inside Claude Code):
-
+In a separate terminal (not inside Claude Code):
 ```
 claude --agent orchestrator
 ```
 
-In the new window, send the orchestration root path as the first prompt:
-
+Then in the new orchestrator window, send the orchestration root path as your first prompt:
 ```
 The orchestration root is <root>. Read HANDOFF.md and follow your hard rules — give me an initial summary and the proposed first dispatch for each worker, then wait for my confirmation.
 ```
-
-The orchestrator now reads `HANDOFF.md`, summarizes, asks for confirmation, dispatches tasks, monitors reports, archives completed work, and **dispatches `status: stop` to each worker as it finishes assigned work** — workers self-cancel their `/loop` cleanly, no manual `CronDelete` needed.
 
 ## Components
 
@@ -95,7 +102,7 @@ The plugin keeps slash commands only for the two operations that need atomic / s
 
 ## Status
 
-`v0.2.0` — personal-use validated end-to-end on a real fan-out → reconverge run. See [`CHANGELOG.md`](CHANGELOG.md) for what changed since 0.1.x.
+`v0.3.0` — adds launch automation (one prompt spawns N+1 windows on Windows). End-to-end validated on a real fan-out → reconverge run: 0 failed / 0 timeout / 0 boundary violation, full lifecycle from spawn through clean stop-signal shutdown observed on disk. See [`CHANGELOG.md`](CHANGELOG.md) for what changed since 0.1.x.
 
 This plugin formalizes a working personal practice into a shareable form. It's been stress-tested on the author's own workflows but not yet on diverse use cases. Issues / PRs welcome — see [Contributing](#contributing).
 

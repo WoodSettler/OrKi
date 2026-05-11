@@ -1,6 +1,6 @@
 {
   "name": "orchestrator-loop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "File-based multi-window orchestration for Claude Code: orchestrator dispatches commands as MD files; workers poll on a self-terminating loop and reply via report MD files.",
   "author": {
     "name": "TingruiZhou",
