@@ -114,4 +114,4 @@ This plugin formalizes a working personal practice into a shareable form. It's b
 
 ## License
 
-[MIT](LICENSE) © 2026 TingruiZhou
+[MIT](LICENSE) © 2026 WoodSettler

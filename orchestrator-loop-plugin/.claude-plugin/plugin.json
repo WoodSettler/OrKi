@@ -3,8 +3,8 @@
   "version": "0.3.0",
   "description": "File-based multi-window orchestration for Claude Code: orchestrator dispatches commands as MD files; workers poll on a self-terminating loop and reply via report MD files.",
   "author": {
-    "name": "TingruiZhou",
-    "email": "zhoutr5128.media@gmail.com"
+    "name": "WoodSettler",
+    "email": "154302241+WoodSettler@users.noreply.github.com"
   },
   "keywords": [
     "orchestration",
