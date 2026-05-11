@@ -1,0 +1,26 @@
+{
+  "name": "orki",
+  "owner": {
+    "name": "TingruiZhou",
+    "email": "zhoutr5128.media@gmail.com"
+  },
+  "metadata": {
+    "description": "OrKi — file-based multi-window agent orchestration plugins for Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "orchestrator-loop",
+      "source": "./orchestrator-loop-plugin",
+      "description": "File-based multi-window orchestration for Claude Code: orchestrator dispatches commands as MD files; workers poll on a self-terminating loop and reply via report MD files.",
+      "version": "0.2.0",
+      "category": "orchestration",
+      "keywords": [
+        "orchestration",
+        "multi-agent",
+        "subagents",
+        "loop",
+        "file-based-coordination"
+      ]
+    }
+  ]
+}

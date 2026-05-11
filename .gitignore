@@ -1,0 +1,27 @@
+# OS metadata
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Editor / IDE state
+.vscode/
+.idea/
+*.swp
+*~
+*.bak
+
+# Plugin user-local config (per-machine, not for the repo)
+**/orchestrator-loop.local.md
+.claude/
+
+# Local test orchestration roots (run data, not source)
+/orchestration/
+/tmp/
+**/workers/**/.tick_state
+**/workers/**/command.md
+**/workers/**/report.md
+
+# Python / Node detritus (in case contributors run tooling)
+__pycache__/
+*.pyc
+node_modules/
